@@ -11,6 +11,8 @@ pub struct Arguments {
     pub bpm: f32,
     pub tracks: usize,
     pub threads: usize,
+    pub stdin_channels: usize,
+    pub stdin_hz: usize,
     pub multispectra: MultispectraCfg,
     pub zero_cross: ZeroCrossCfg,
 }
@@ -45,6 +47,9 @@ Arguments:
     --bpm BPM - Sets the bpm of the midi file (Default: 120.0)
     --tracks TRACKS - Sets how many tracks the notes are split into (Default: 16)
     --threads THREADS - Maximum threads used for conversion (Default: cpu threads / 2)
+    
+    --channels CHANNELS - Channels used for parsing stdin (Default: 2)
+    --hz SAMPLERATE - Samplerate used for parsing stdin (Default: 48000)
     
 Modes:
     fft:
@@ -153,6 +158,9 @@ pub fn parse_args() -> Result<Arguments, String> {
     let no_odd = switches.contains(&"--no-odd".to_string());
     let odd_amp = get_num_or(&key_args, "--odd-amp", 0.166);
 
+    let stdin_channels = get_num_or(&key_args, "--channels", 2);
+    let stdin_hz = get_num_or(&key_args, "--sr", 48000);
+
     let multispectra = MultispectraCfg {
         overlap,
         m,
@@ -196,6 +204,8 @@ pub fn parse_args() -> Result<Arguments, String> {
         bpm,
         tracks,
         threads,
+        stdin_channels,
+        stdin_hz,
         multispectra,
         zero_cross,
     })

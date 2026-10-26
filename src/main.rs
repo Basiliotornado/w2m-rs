@@ -97,10 +97,12 @@ fn main() {
     let ppqn = args.ppqn as u16;
 
     let sound_data = if args.path == "-" {
-        println!("Using stdin, assuming 2 channel s16le 48khz.");
+        if args.stdin_channels == 2 && args.stdin_hz == 48000 {
+            println!("Using stdin, assuming 2 channel s16le 48khz.");
+        }
         let mut stdin = Vec::new();
         std::io::stdin().lock().read_to_end(&mut stdin).unwrap();
-        SoundData::from_raw(raw::Raw::new_i16(stdin), 48000, 1)
+        SoundData::from_raw(raw::Raw::new_i16(stdin), args.stdin_hz, args.stdin_channels)
     } else {
         SoundData::from_wav(wav::Wav::load(std::path::Path::new(&args.path)).unwrap())
     };
