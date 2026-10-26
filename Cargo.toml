@@ -1,5 +1,5 @@
 [package]
-name = "rust_wav_to_midi"
+name = "w2m-rs"
 version = "0.1.0"
 edition = "2021"
 
@@ -9,3 +9,8 @@ edition = "2021"
 # symphonia = { version = "0.5.2", features = ["mp3"] }
 rustfft = "6.1.0"
 midly = "0.5.3"
+
+# optimize for size
+# [profile.release]
+# strip = true
+# lto = true
