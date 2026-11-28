@@ -57,11 +57,8 @@ impl SoundData {
     }
 }
 
-// const TRACKS: usize = 16;
-// const PPQN: u16 = 30000; //8192;
-
-fn progress_bar() {
-    print!("#");
+fn progress_bar(n: usize) {
+    (0..n).for_each(|_| print!("#"));
     let _ = std::io::stdout().flush();
 }
 
@@ -74,10 +71,25 @@ fn progress_header(text: &str) {
 fn get_notes(sound_data: Vec<f32>, args: &arguments::Arguments, cfg: &ConvertCfg) -> MidiFile {
     match args.mode {
         modes::Modes::Multispectra => {
-            modes::fft::Multispectra::new(sound_data, args.multispectra.clone()).to_notes(&cfg)
+            modes::fft::Multispectra::new(sound_data, args.multispectra.clone()).to_notes(cfg)
         }
         modes::Modes::ZeroCross => {
             modes::zero_cross::ZeroCross::new(sound_data, args.zero_cross.clone()).to_notes(cfg)
+        }
+        modes::Modes::Spectrogram => {
+            let bins = args.spectrogram.bins;
+            let overlap = (bins as f32 * args.spectrogram.overlap) as usize;
+            modes::fft::Spectrogram::new(
+                &modes::fft::f32_vec_to_complex(&sound_data),
+                args.spectrogram.bins,
+                overlap,
+                cfg.samplerate,
+                &windows::hann(bins),
+            )
+            .to_notes(&cfg)
+        }
+        modes::Modes::SpecReassigned => {
+            modes::reassigned::Reassigned::new(sound_data, args.spectrogram.clone()).to_notes(cfg)
         }
     }
 }
@@ -134,22 +146,25 @@ fn main() {
             r[i / 2] = sound_data.data[i + 1];
         }
 
+        // Add enough tracks
         note_data.append(&mut note_data.clone());
         midi.tracks.append(&mut vec![vec![]; track_count]);
+
+        // Pan channels
         midi.tracks[0].push(mid::pan(0, 0));
         midi.tracks[track_count].push(mid::pan(1, 127));
 
+        // Get notes
         progress_header("Left channel");
-
         let mut notes_l = get_notes(l, &args, &cfg);
         println!(" done\n");
 
         progress_header("Right channel");
-
         cfg.channel = 1;
         let mut notes_r = get_notes(r, &args, &cfg);
         println!(" done\n");
 
+        // Merge data
         for i in 0..track_count {
             note_data[i].append(&mut notes_l[i]);
         }
@@ -171,6 +186,7 @@ fn main() {
         println!(" done\n");
     }
 
+    // Sort and convert to delta time
     for track in note_data.iter_mut() {
         track.sort_unstable_by_key(|a| a.time);
 
@@ -179,6 +195,7 @@ fn main() {
         }
     }
 
+    // Turn notes into midly notes
     for (i, track) in note_data.iter().enumerate() {
         for note in track {
             if note.vel > 0 {

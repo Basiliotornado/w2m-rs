@@ -1,7 +1,5 @@
 use std::f32::consts::PI;
 
-use crate::modes;
-
 fn sinc(size: usize, f: f32, sr: f32) -> Vec<f32> {
     (0..size)
         .map(|x| (x as f32 - (size as f32 / 2.0).floor()) * 2.0 / sr * f * PI)
@@ -39,7 +37,18 @@ fn convolve(a: &[f32], b: &[f32]) -> Vec<f32> {
     output
 }
 
-fn bandpass(taps: usize, f: f32, width: f32, sr: f32) -> Vec<f32> {
+#[derive(Debug, Clone)]
+pub enum BandpassFilter {
+    Sinc = 0,
+    Fft = 1,
+}
+impl Default for BandpassFilter {
+    fn default() -> Self {
+        return Self::Fft;
+    }
+}
+
+fn sinc_bandpass(taps: usize, f: f32, width: f32, sr: f32) -> Vec<f32> {
     let max_res = sr / taps as f32 * 2.0;
     let width_d = f * width;
 
@@ -79,6 +88,54 @@ fn bandpass(taps: usize, f: f32, width: f32, sr: f32) -> Vec<f32> {
     c
 }
 
+fn fft_bandpass(taps: usize, f: f32, width: f32, sr: f32) -> Vec<f32> {
+    let mut buffer = vec![rustfft::num_complex::Complex { re: 0.0, im: 0.0 }; taps];
+
+    if f * width <= 0.50 {
+        let bin = f / sr * taps as f32;
+
+        buffer[bin.floor() as usize].re = 1.0 - bin.fract();
+        buffer[bin.ceil() as usize].re = bin.fract();
+    } else {
+        let f1 = f - f * width;
+        let f2 = f + f * width;
+
+        let b1 = f1 / sr * taps as f32;
+        let b2 = f2 / sr * taps as f32;
+
+        let start = b1.ceil() as usize;
+        let end = b2.floor() as usize;
+
+        for i in start..end + 1 {
+            buffer[i].re = 1.0;
+        }
+
+        buffer[b1.floor() as usize].re = 1.0 - b1.fract();
+        buffer[b2.ceil() as usize].re = b2.fract();
+    }
+
+    let mut fft_planner = rustfft::FftPlanner::new();
+    let fft_plan = fft_planner.plan_fft_inverse(taps);
+
+    fft_plan.process(&mut buffer);
+
+    let mut output = Vec::with_capacity(taps);
+
+    let split = taps / 2;
+    let fac = taps as f32;
+
+    output.append(&mut buffer[split..].iter().map(|x| x.re).collect::<Vec<f32>>());
+    output.append(&mut buffer[..split].iter().map(|x| x.re).collect::<Vec<f32>>());
+
+    let window = crate::windows::hann(taps);
+
+    for x in output.iter_mut().zip(window) {
+        *x.0 *= x.1 / fac;
+    }
+
+    output
+}
+
 fn filt(signal: &[f32], filter: &[f32]) -> Vec<f32> {
     let s_len = signal.len();
     let f_len = filter.len();
@@ -112,11 +169,21 @@ fn filt_ola(signal: &[f32], filter: &[f32]) -> Vec<f32> {
     let fft_plan_i = planner.plan_fft_inverse(buffer_len);
 
     let mut filt = crate::modes::fft::f32_vec_to_complex(filter);
+
     filt.append(&mut vec![
         rustfft::num_complex::Complex { re: 0.0, im: 0.0 };
         buffer_len - filt_len
     ]);
     fft_plan.process(&mut filt);
+
+    // Experiment
+    // filt.iter_mut().for_each(|x| {
+    //     *x = if (x.re.powi(2) + x.im.powi(2)) > 0.1 {
+    //         rustfft::num_complex::Complex { re: 1.0, im: 0.0 }
+    //     } else {
+    //         rustfft::num_complex::Complex { re: 0.0, im: 0.0 }
+    //     }
+    // });
 
     let mut sig_buf;
     for i in 0..(signal.len() - 1) / filt_len + 1 {
@@ -254,7 +321,7 @@ fn filtfilt_fft(signal: &[f32], filter: &[f32]) -> Vec<f32> {
     sig.iter().map(|x| x.re / fac).collect()
 }
 
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 struct Cross {
     index: usize,
     amp: f32,
@@ -275,14 +342,21 @@ where
     for note in range {
         let frequency = crate::mid::piano_key_to_frequency(note as u8);
 
-        let skip = (((note.pow(2) / 1000) as f32 * z_cfg.skip_m) as usize).clamp(1, usize::MAX);
+        let skip = (((note.pow(2) as f32 / 1000.0) * z_cfg.skip_m) as usize).clamp(1, usize::MAX);
 
-        let band_filt = bandpass(
+        // This is really funny i think
+        let pass = match z_cfg.filter_type {
+            BandpassFilter::Sinc => sinc_bandpass,
+            BandpassFilter::Fft => fft_bandpass,
+        };
+
+        let band_filt = pass(
             z_cfg.taps,
             frequency,
             z_cfg.filter_width,
             c_cfg.samplerate as f32,
         );
+
         let filtered = filtfilt_ola(&data, &band_filt);
 
         let mut sign = true;
@@ -311,7 +385,7 @@ where
                 amp = abs;
             }
         }
-        crate::progress_bar();
+        crate::progress_bar(1);
     }
     crosses
 }
@@ -371,7 +445,8 @@ impl crate::ToNotes for ZeroCross {
             let cross = &crosses[i];
             let amp = (cross.amp / max_amp).sqrt();
             let vel = ((amp * 127.99) as u8).clamp(0, 127);
-            let track = ((amp * c_cfg.tracks as f32) as usize).clamp(0, c_cfg.tracks - 1);
+            let track = crate::mid::vel_to_track(vel as f32, c_cfg.tracks);
+            //((amp * c_cfg.tracks as f32) as usize).clamp(0, c_cfg.tracks - 1);
 
             // println!("{vel}, {track}");
             if vel < 1 {

@@ -13,8 +13,15 @@ pub struct Arguments {
     pub threads: usize,
     pub stdin_channels: usize,
     pub stdin_hz: usize,
+    pub spectrogram: SpectrogramCfg,
     pub multispectra: MultispectraCfg,
     pub zero_cross: ZeroCrossCfg,
+}
+
+#[derive(Debug, Default, Clone)]
+pub struct SpectrogramCfg {
+    pub bins: usize,
+    pub overlap: f32,
 }
 
 #[derive(Debug, Default, Clone)]
@@ -33,6 +40,7 @@ pub struct ZeroCrossCfg {
     pub taps: usize,
     pub filter_width: f32,
     pub skip_m: f32,
+    pub filter_type: modes::zero_cross::BandpassFilter,
 }
 
 pub fn print_usage() {
@@ -52,6 +60,12 @@ Arguments:
     --hz SAMPLERATE - Samplerate used for parsing stdin (Default: 48000)
     
 Modes:
+    spec:
+        Original w2m algorithm, with 1 spectrogram.
+        options:
+            -b B - Size of spectrogram in bins (Default: 4096)
+            -o O - Overlap between bins (Default: 0.75)
+
     fft:
         Creates 1 spectrogram for every note, with bin size based on hz.
         options:
@@ -62,13 +76,15 @@ Modes:
             --mult_diff - Number the mult increases by until bin size is above the minimum (Default: 12)
             --no-odd - Disable the odd symmetric windowed spectrogram
             --odd-amp AMP - Amplitude of the odd spectrogram (Default 0.166)
-    zero:
+    zero: (default)
         Runs a series of band pass filters to isolate specific frequency ranges, then creates a note for each cycle with its amplitude.
         options:
-            -t TAPS - Number of taps used for the filters (Default: 16384)
+            -t TAPS - Number of taps used for the filters (Default: 8192)
             -w WIDTH - Width of the band pass. (freq +- freq * width)
                        This is floored by samplerate/taps*2 (Default: 0.03)
-            -s MULT - Multiplier for cycle skipping. (cycles = note^2 / 1000) (Default: 1.0)"
+            -s MULT - Multiplier for cycle skipping. (cycles = note^2 / 1000) (Default: 1.0)
+            -f FILT - Filter type (Default: fft)
+                      Types: sinc, fft"
     )
 }
 
@@ -76,6 +92,7 @@ pub fn get_mode(arg: &str) -> Result<modes::Modes, String> {
     match arg {
         "fft" => Ok(modes::Modes::Multispectra),
         "zero" => Ok(modes::Modes::ZeroCross),
+        "spec" => Ok(modes::Modes::Spectrogram),
         _ => {
             print_usage();
             Err(format!("Invalid mode \"{}\"", arg))
@@ -99,7 +116,7 @@ where
 pub fn parse_args() -> Result<Arguments, String> {
     let mut args = std::env::args();
 
-    let program_path = args.next();
+    let _program_path = args.next();
     println!("{} args given", args.len());
 
     // let mode = modes::Modes::Multispectra;
@@ -150,6 +167,11 @@ pub fn parse_args() -> Result<Arguments, String> {
         return Err("Incorrect arguments".to_string());
     }
 
+    let bins = get_num_or(&key_args, "-b", 4096);
+    let overlap = get_num_or(&key_args, "-o", 0.75);
+
+    let spectrogram = SpectrogramCfg { bins, overlap };
+
     let overlap = get_num_or(&key_args, "-o", 0.5);
     let m = get_num_or(&key_args, "-m", 32);
     let b = get_num_or(&key_args, "-b", 128);
@@ -171,14 +193,28 @@ pub fn parse_args() -> Result<Arguments, String> {
         odd_amp,
     };
 
-    let taps = get_num_or(&key_args, "-t", 16384);
+    let taps = get_num_or(&key_args, "-t", 8192);
     let filter_width = get_num_or(&key_args, "-w", 0.03);
     let skip_m = get_num_or(&key_args, "-s", 1.0);
+
+    // i feel like i'm getting really spaghetti here
+    let filter_type = match key_args.get("-f") {
+        Some(v) => match v.as_str() {
+            "sinc" => modes::zero_cross::BandpassFilter::Sinc,
+            "fft" => modes::zero_cross::BandpassFilter::Fft,
+            _ => {
+                print_usage();
+                return Err("Invalid filter mode.".to_string());
+            }
+        },
+        None => modes::zero_cross::BandpassFilter::default(),
+    };
 
     let zero_cross = ZeroCrossCfg {
         taps,
         filter_width,
         skip_m,
+        filter_type,
     };
 
     let ppqn = get_num_or(&key_args, "--ppqn", 30000);
@@ -206,6 +242,7 @@ pub fn parse_args() -> Result<Arguments, String> {
         threads,
         stdin_channels,
         stdin_hz,
+        spectrogram,
         multispectra,
         zero_cross,
     })

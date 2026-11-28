@@ -9,7 +9,10 @@ pub fn f32_vec_to_complex(vec: &[f32]) -> Vec<Complex<f32>> {
 pub struct Spectrogram {
     pub data: Vec<Vec<f32>>,
     pub time: Vec<f32>,
+    pub dt: f32,
     pub frequencies: Vec<f32>,
+    pub sample_rate: usize,
+    pub bin_size: usize,
 }
 
 impl Spectrogram {
@@ -56,11 +59,32 @@ impl Spectrogram {
             frequencies[i] = sample_rate as f32 * i as f32 / (bin_size as f32 - 1.0);
         }
 
+        let dt = step_size as f32 / sample_rate as f32;
+
         Self {
             data,
             time,
+            dt,
             frequencies,
+            sample_rate,
+            bin_size,
         }
+    }
+
+    pub fn get_max(&self) -> f32 {
+        let mut max = 0.0;
+        for line in &self.data {
+            for &value in line {
+                if value > max {
+                    max = value;
+                }
+            }
+        }
+        return max;
+    }
+
+    pub fn freq_to_bin(&self, freq: f32) -> f32 {
+        return freq / self.sample_rate as f32 * self.bin_size as f32;
     }
 }
 
@@ -68,7 +92,78 @@ impl crate::ToNotes for Spectrogram {
     fn to_notes(&self, c_cfg: &crate::ConvertCfg) -> crate::MidiFile {
         let mut note_data: crate::MidiFile = vec![vec![]; c_cfg.tracks];
 
-        for line in &self.data {}
+        let max = self.get_max();
+
+        let mut progress = 0.0;
+        let mut next_progress = 0.0;
+
+        for (line, &t) in (&self.data).iter().zip(self.time.iter()) {
+            for note in 0..128 {
+                let freq = crate::mid::piano_key_to_frequency(note);
+                let freq_range = if note == 0 {
+                    0.0
+                } else {
+                    freq - crate::mid::piano_key_to_frequency(note - 1)
+                };
+
+                let bin = self.freq_to_bin(freq);
+                let bin_range = self.freq_to_bin(freq_range) / 2.0;
+
+                let start = bin - bin_range;
+                let end = bin + bin_range;
+
+                let start_idx = start.floor() as usize;
+                let end_idx = end.ceil() as usize;
+
+                let mut amp = line[start_idx] * (1.0 - start.fract()) + line[end_idx] * end.fract();
+
+                if end_idx - start_idx >= 2 {
+                    // let win = crate::windows::hann(end - start + 2);
+                    for i in start_idx + 1..end_idx {
+                        amp += line[i]
+                    }
+                }
+                amp /= bin_range;
+
+                // if bin_range < 10000.5 {
+                //     amp = line[bin.floor() as usize] * (1.0 - bin.fract())
+                //         + line[bin.ceil() as usize] * bin.fract();
+                // } else {
+                //     let start = (bin - bin_range).floor() as usize;
+                //     let end = (bin + bin_range).ceil() as usize;
+                //     let win = crate::windows::hann(end - start + 2);
+                //     for i in start..end {
+                //         amp += line[i] * win[i - start + 1];
+                //     }
+                //     amp /= win[1..win.len() - 1].iter().sum::<f32>();
+                // }
+
+                let vel = (amp / max / 2.0).powf(0.5) * 127.99;
+                let track = crate::mid::vel_to_track(vel, c_cfg.tracks);
+
+                let start = mid::time_to_tick(t, c_cfg.ppqn as f32, c_cfg.bpm);
+                let end = mid::time_to_tick(t + self.dt, c_cfg.ppqn as f32, c_cfg.bpm) - 1.0;
+
+                note_data[track].push(crate::Note {
+                    time: start as usize,
+                    note: note as u8,
+                    vel: vel as u8,
+                    channel: c_cfg.channel,
+                });
+                note_data[track].push(crate::Note {
+                    time: end as usize,
+                    note: note as u8,
+                    vel: 0,
+                    channel: c_cfg.channel,
+                });
+            }
+
+            progress += 1.0 / self.data.len() as f32;
+            if progress >= next_progress {
+                crate::progress_bar(1);
+                next_progress += 1.0 / 128.0
+            }
+        }
 
         note_data
     }
@@ -125,11 +220,14 @@ where
         } else {
             spec_odd = Spectrogram::default();
         }
+
+        let max = spec.get_max();
         for i in 0..spec.data.len() - 1 {
             let mut vel = if !m_cfg.no_odd {
-                (spec.data[i][mult] - spec_odd.data[i][mult] * m_cfg.odd_amp).powf(0.5) * 400.0
+                ((spec.data[i][mult] - spec_odd.data[i][mult] * m_cfg.odd_amp) / max).powf(0.5)
+                    * 128.0
             } else {
-                (spec.data[i][mult]).powf(0.5) * 400.0
+                (spec.data[i][mult] / max).powf(0.5) * 128.0
             };
             vel = vel.clamp(0.0, 127.99);
 
@@ -137,13 +235,20 @@ where
                 continue;
             }
 
-            let track = (vel / 128.0 * c_cfg.tracks as f32) as usize;
+            let track = mid::vel_to_track(vel, c_cfg.tracks);
+            // (vel / 128.0 * c_cfg.tracks as f32) as usize;
+
+            // let start = mid::time_to_tick(spec.time[i], c_cfg.ppqn as f32, c_cfg.bpm)
+            //     + spec.time[1] * c_cfg.ppqn as f32 * 2.0;
+            //
+            // let end = mid::time_to_tick(spec.time[i + 1], c_cfg.ppqn as f32, c_cfg.bpm)
+            //     + spec.time[1] * c_cfg.ppqn as f32 * 2.0;
 
             let start = mid::time_to_tick(spec.time[i], c_cfg.ppqn as f32, c_cfg.bpm)
-                + spec.time[1] * c_cfg.ppqn as f32 * 2.0;
+                + mid::time_to_tick(spec.time[1], c_cfg.ppqn as f32, c_cfg.bpm);
 
             let end = mid::time_to_tick(spec.time[i + 1], c_cfg.ppqn as f32, c_cfg.bpm)
-                + spec.time[1] * c_cfg.ppqn as f32 * 2.0;
+                + mid::time_to_tick(spec.time[1], c_cfg.ppqn as f32, c_cfg.bpm);
 
             note_data[track].push(crate::Note {
                 time: start as usize,
@@ -158,7 +263,7 @@ where
                 channel: c_cfg.channel,
             });
         }
-        crate::progress_bar();
+        crate::progress_bar(1);
     }
     note_data
 }

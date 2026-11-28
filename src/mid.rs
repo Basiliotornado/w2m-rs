@@ -44,3 +44,7 @@ pub fn pan<'a>(channel: u8, value: u8) -> midly::TrackEvent<'a> {
         },
     }
 }
+
+pub fn vel_to_track(vel: f32, tracks: usize) -> usize {
+    return (((vel / 127.0).clamp(0.0, 1.0) * tracks as f32) as usize).clamp(0, tracks - 1);
+}
