@@ -88,6 +88,7 @@ fn get_notes(sound_data: Vec<f32>, args: &arguments::Arguments, cfg: &ConvertCfg
             )
             .to_notes(&cfg)
         }
+        // Currently unfinished.
         modes::Modes::SpecReassigned => {
             modes::reassigned::Reassigned::new(sound_data, args.spectrogram.clone()).to_notes(cfg)
         }
