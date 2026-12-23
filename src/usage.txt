@@ -27,7 +27,7 @@ Modes:
             -b B - b for the equation above (Default: 128)
             --mult MULT - Default bin size multiplier (Default: 36)
             --mult_diff DIFF - Number the mult increases by until bin size is above the minimum (Default: 12)
-            --no-odd - Disable the odd symmetric windowed spectrogram
+            --no-odd - Disable the odd windowed spectrogram
             --odd-amp AMP - Amplitude of the odd spectrogram (Default 0.166)
     zero: (default)
         Runs a series of band pass filters to isolate specific frequency ranges, then creates a note for each cycle with its amplitude.

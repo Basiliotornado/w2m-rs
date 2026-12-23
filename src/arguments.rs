@@ -113,9 +113,9 @@ pub fn parse_args() -> Result<Arguments, String> {
     let path;
     let mut output = "output.mid".to_string();
     if pos_len == 1 {
-        mode = modes::Modes::Multispectra;
+        mode = modes::Modes::ZeroCross;
         path = positional_args[0].clone();
-        println!("Using default mode: fft");
+        println!("Using default mode: zero");
     } else if pos_len == 2 || pos_len == 3 {
         mode = get_mode(positional_args[0].as_str()).unwrap();
         path = positional_args[1].clone();
