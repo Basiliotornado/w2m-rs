@@ -12,6 +12,10 @@ Designed to support a variety of modes, but currently only fft and filter based 
 
 The original W2M method, simply taking a spectrogram and transforming each bin into midi notes.
 
+    options:
+        -b B - Size of spectrogram in bins (Default: 4096)
+        -o O - Overlap between bins (Default: 0.75)
+
 ### > Array of spectrograms (2022)
 
 By varying the amount of bins in a spectrogram, you can tune it for more frequency resolution in the bass while still getting time resolution in the treble.
