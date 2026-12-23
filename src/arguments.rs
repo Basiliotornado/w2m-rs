@@ -111,21 +111,31 @@ pub fn parse_args() -> Result<Arguments, String> {
 
     let mode;
     let path;
-    let mut output = "output.mid".to_string();
     if pos_len == 1 {
         mode = modes::Modes::ZeroCross;
         path = positional_args[0].clone();
         println!("Using default mode: zero");
-    } else if pos_len == 2 || pos_len == 3 {
+    } else if pos_len == 2 {
         mode = get_mode(positional_args[0].as_str()).unwrap();
         path = positional_args[1].clone();
-        if pos_len == 3 {
-            output = positional_args[2].clone();
-        }
     } else {
         print_usage();
         return Err("Incorrect arguments".to_string());
     }
+
+    let output = match key_args.get("--output") {
+        Some(v) => v.to_owned(),
+        // it works but i don't trust it
+        None => {
+            std::path::PathBuf::from(path.clone())
+                .file_name()
+                .unwrap()
+                .to_str()
+                .unwrap()
+                .to_string()
+                + ".mid"
+        }
+    };
 
     let bins = get_num_or(&key_args, "-b", 4096);
     let overlap = get_num_or(&key_args, "-o", 0.75);

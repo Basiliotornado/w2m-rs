@@ -1,13 +1,14 @@
 Usage: 
     w2m-rs PATH [ARGS...]
     w2m-rs MODE PATH [ARGS...]
-    w2m-rs MODE PATH OUTPUT [ARGS...]
 
 Arguments:
     --ppqn PPQN - Sets the ppqn of the midi file (Default: 30000)
     --bpm BPM - Sets the bpm of the midi file (Default: 120.0)
     --tracks TRACKS - Sets how many tracks the notes are split into (Default: 16)
     --threads THREADS - Maximum threads used for conversion (Default: cpu threads / 2)
+    
+    --output FILENAME - Output midi filename (Default: original name + .mid)
     
     --channels CHANNELS - Channels used for parsing stdin (Default: 2)
     --hz SAMPLERATE - Samplerate used for parsing stdin (Default: 48000)
