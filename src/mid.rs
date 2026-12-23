@@ -1,6 +1,6 @@
-// fn frequency_to_piano_key(freq: f64) -> usize {
-//     (12.0 * (freq / 440.0).log2() + 69.0).round() as usize
-// }
+pub fn frequency_to_piano_key(freq: f32) -> u8 {
+    (12.0 * (freq / 440.0).log2() + 69.0).round() as u8
+}
 pub fn piano_key_to_frequency(note: u8) -> f32 {
     2.0f32.powf((note as f32 - 69.0) / 12.0) * 440.0
 }

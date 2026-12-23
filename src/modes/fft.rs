@@ -118,7 +118,6 @@ impl crate::ToNotes for Spectrogram {
                 let mut amp = line[start_idx] * (1.0 - start.fract()) + line[end_idx] * end.fract();
 
                 if end_idx - start_idx >= 2 {
-                    // let win = crate::windows::hann(end - start + 2);
                     for i in start_idx + 1..end_idx {
                         amp += line[i]
                     }
@@ -138,7 +137,7 @@ impl crate::ToNotes for Spectrogram {
                 //     amp /= win[1..win.len() - 1].iter().sum::<f32>();
                 // }
 
-                let vel = (amp / max / 2.0).powf(0.5) * 127.99;
+                let vel = ((amp / max / 2.0).powf(0.5) * 127.99).clamp(0.0, 127.0);
                 let track = crate::mid::vel_to_track(vel, c_cfg.tracks);
 
                 let start = mid::time_to_tick(t, c_cfg.ppqn as f32, c_cfg.bpm);

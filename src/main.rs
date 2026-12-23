@@ -13,7 +13,7 @@ type MidiFile = Vec<Vec<Note>>;
 // I had higher hopes for my abilities
 // this is probably overkill
 trait ToNotes {
-    fn to_notes(&self, config: &ConvertCfg) -> Vec<Vec<Note>>;
+    fn to_notes(&self, config: &ConvertCfg) -> MidiFile;
 }
 
 #[derive(Clone)]
@@ -98,7 +98,7 @@ fn main() {
     let args = match arguments::parse_args() {
         Ok(args) => args,
         Err(msg) => {
-            println!("\n({msg})");
+            println!("\n(Error: {msg})");
             return;
         }
     };

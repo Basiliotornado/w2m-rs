@@ -44,48 +44,7 @@ pub struct ZeroCrossCfg {
 }
 
 pub fn print_usage() {
-    println!(
-        "Usage: 
-    convert PATH [ARGS...]
-    convert MODE PATH [ARGS...]
-    convert MODE PATH OUTPUT [ARGS...]
-
-Arguments:
-    --ppqn PPQN - Sets the ppqn of the midi file (Default: 30000)
-    --bpm BPM - Sets the bpm of the midi file (Default: 120.0)
-    --tracks TRACKS - Sets how many tracks the notes are split into (Default: 16)
-    --threads THREADS - Maximum threads used for conversion (Default: cpu threads / 2)
-    
-    --channels CHANNELS - Channels used for parsing stdin (Default: 2)
-    --hz SAMPLERATE - Samplerate used for parsing stdin (Default: 48000)
-    
-Modes:
-    spec:
-        Original w2m algorithm, with 1 spectrogram.
-        options:
-            -b B - Size of spectrogram in bins (Default: 4096)
-            -o O - Overlap between bins (Default: 0.75)
-
-    fft:
-        Creates 1 spectrogram for every note, with bin size based on hz.
-        options:
-            -o OVERLAP - Percentage overlap between each bin (Default 0.5)
-            -m M - m for the linear equation used to calculate the minimum bin size (min = m * (128-x) + b) (Default: 32)
-            -b B - b for the equation above (Default: 128)
-            --mult - Default bin size multiplier (Default: 36)
-            --mult_diff - Number the mult increases by until bin size is above the minimum (Default: 12)
-            --no-odd - Disable the odd symmetric windowed spectrogram
-            --odd-amp AMP - Amplitude of the odd spectrogram (Default 0.166)
-    zero: (default)
-        Runs a series of band pass filters to isolate specific frequency ranges, then creates a note for each cycle with its amplitude.
-        options:
-            -t TAPS - Number of taps used for the filters (Default: 8192)
-            -w WIDTH - Width of the band pass. (freq +- freq * width)
-                       This is floored by samplerate/taps*2 (Default: 0.03)
-            -s MULT - Multiplier for cycle skipping. (cycles = note^2 / 1000) (Default: 1.0)
-            -f FILT - Filter type (Default: fft)
-                      Types: sinc, fft"
-    )
+    println!(include_str!("usage.txt"))
 }
 
 pub fn get_mode(arg: &str) -> Result<modes::Modes, String> {
@@ -93,6 +52,7 @@ pub fn get_mode(arg: &str) -> Result<modes::Modes, String> {
         "fft" => Ok(modes::Modes::Multispectra),
         "zero" => Ok(modes::Modes::ZeroCross),
         "spec" => Ok(modes::Modes::Spectrogram),
+        "s_re" => Ok(modes::Modes::SpecReassigned),
         _ => {
             print_usage();
             Err(format!("Invalid mode \"{}\"", arg))

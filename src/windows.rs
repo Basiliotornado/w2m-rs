@@ -33,3 +33,27 @@ pub fn odd_symmetric(width: usize) -> Vec<f32> {
     }
     out
 }
+
+// == Reassignment
+
+pub fn hann_t(width: usize, time: f32) -> Vec<f32> {
+    let mut window_data = hann(width);
+
+    for i in 0..width {
+        let t = i as f32 / width as f32 - 0.5;
+        window_data[i] *= t * time;
+    }
+
+    window_data
+}
+
+pub fn hann_d(width: usize) -> Vec<f32> {
+    let mut window_data = vec![0.0; width];
+
+    for i in 0..width {
+        let t = i as f32 / width as f32 * 2.0 - 1.0;
+        window_data[i] = (t * PI).sin() * PI / width as f32;
+    }
+
+    window_data
+}

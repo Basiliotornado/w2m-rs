@@ -446,9 +446,7 @@ impl crate::ToNotes for ZeroCross {
             let amp = (cross.amp / max_amp).sqrt();
             let vel = ((amp * 127.99) as u8).clamp(0, 127);
             let track = crate::mid::vel_to_track(vel as f32, c_cfg.tracks);
-            //((amp * c_cfg.tracks as f32) as usize).clamp(0, c_cfg.tracks - 1);
 
-            // println!("{vel}, {track}");
             if vel < 1 {
                 continue;
             }
