@@ -10,33 +10,6 @@ fn sinc(size: usize, f: f32, sr: f32) -> Vec<f32> {
         .collect::<Vec<f32>>()
 }
 
-fn convolve(a: &[f32], b: &[f32]) -> Vec<f32> {
-    let al = a.len();
-    let bl = b.len();
-    let c_len = al.min(bl);
-    let half = c_len - c_len / 2;
-
-    let odd = c_len % 2;
-    let even = odd ^ 1;
-
-    let mut output = vec![0.0; c_len];
-    let mut v;
-    for i in 0..c_len {
-        v = 0.0;
-
-        for j in if i < half {
-            0..half + i
-        } else {
-            i - half + odd..c_len
-        } {
-            v += a[j] * b[bl - (half + j - i) - even];
-        }
-        output[i] = v
-    }
-
-    output
-}
-
 #[derive(Debug, Clone)]
 pub enum BandpassFilter {
     Sinc = 0,
@@ -131,26 +104,6 @@ fn fft_bandpass(taps: usize, f: f32, width: f32, sr: f32) -> Vec<f32> {
 
     for x in output.iter_mut().zip(window) {
         *x.0 *= x.1 / fac;
-    }
-
-    output
-}
-
-fn filt(signal: &[f32], filter: &[f32]) -> Vec<f32> {
-    let s_len = signal.len();
-    let f_len = filter.len();
-    let mut output = vec![0.0; signal.len()];
-
-    let mut val;
-    for i in 0..s_len {
-        val = 0.0;
-        for j in 0..f_len {
-            if i + j - f_len / 2 >= s_len - 1 {
-                continue;
-            }
-            val += signal[i + j - f_len / 2] * filter[f_len - j - 1];
-        }
-        output[i] = val;
     }
 
     output
@@ -263,15 +216,6 @@ fn filt_fft(signal: &[f32], filter: &[f32]) -> Vec<f32> {
         .collect()
 }
 
-fn filtfilt(data: &[f32], filter: &[f32]) -> Vec<f32> {
-    let mut output = filt(data, filter);
-    output.reverse();
-    output = filt(&output, filter);
-    output.reverse();
-
-    output
-}
-
 fn filtfilt_ola(data: &[f32], filter: &[f32]) -> Vec<f32> {
     let mut output = filt_ola(data, filter);
     output.reverse();
@@ -279,46 +223,6 @@ fn filtfilt_ola(data: &[f32], filter: &[f32]) -> Vec<f32> {
     output.reverse();
 
     output
-}
-
-fn filtfilt_fft(signal: &[f32], filter: &[f32]) -> Vec<f32> {
-    let s_len = signal.len();
-    let f_len = filter.len();
-
-    let mut planner = rustfft::FftPlanner::new();
-    let fft_plan = planner.plan_fft_forward(s_len);
-    let fft_plan_i = planner.plan_fft_inverse(s_len);
-
-    let mut sig = crate::modes::fft::f32_vec_to_complex(signal);
-    let mut fil = crate::modes::fft::f32_vec_to_complex(filter);
-
-    fil.append(&mut vec![
-        rustfft::num_complex::Complex { re: 0.0, im: 0.0 };
-        s_len - f_len
-    ]);
-
-    fft_plan.process(&mut sig);
-    fft_plan.process(&mut fil);
-
-    sig.iter_mut()
-        .zip(&mut fil.iter_mut())
-        .for_each(|x| *x.0 *= *x.1);
-
-    fft_plan_i.process(&mut sig);
-
-    sig.iter_mut().for_each(|x| x.im = 0.0);
-    sig.reverse();
-
-    fft_plan.process(&mut sig);
-    sig.iter_mut()
-        .zip(&mut fil.iter_mut())
-        .for_each(|x| *x.0 *= *x.1);
-
-    fft_plan_i.process(&mut sig);
-    sig.reverse();
-
-    let fac = s_len.pow(2) as f32;
-    sig.iter().map(|x| x.re / fac).collect()
 }
 
 #[derive(Clone, Debug)]
