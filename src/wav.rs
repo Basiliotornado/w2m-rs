@@ -36,6 +36,10 @@ impl Wav {
 
         println!("Size: {file_size}, BlocSize: {bloc_size}, AudioFormat: {audio_format}, Channels: {channels}, Samplerate: {samplerate}\nBytePerSec: {byte_per_sec} BytePerBlock: {byte_per_block}, BitsPerSample: {bits_per_sample}");
 
+        if bloc_size as i32 - 16 > 0 {
+            reader.read((bloc_size - 16) as usize);
+        }
+
         if !reader.riff_skip_to_header("data").unwrap() {
             return Err("Could not find data.");
         }
