@@ -22,7 +22,7 @@ impl Wav {
         if !reader.check_header("WAVE").unwrap() {
             return Err("No WAVE header!");
         }
-        if !reader.skip_to_header("fmt ").unwrap() {
+        if !reader.riff_skip_to_header("fmt ").unwrap() {
             return Err("Could not find fmt.");
         }
 
@@ -36,7 +36,7 @@ impl Wav {
 
         println!("Size: {file_size}, BlocSize: {bloc_size}, AudioFormat: {audio_format}, Channels: {channels}, Samplerate: {samplerate}\nBytePerSec: {byte_per_sec} BytePerBlock: {byte_per_block}, BitsPerSample: {bits_per_sample}");
 
-        if !reader.skip_to_header("data").unwrap() {
+        if !reader.riff_skip_to_header("data").unwrap() {
             return Err("Could not find data.");
         }
 

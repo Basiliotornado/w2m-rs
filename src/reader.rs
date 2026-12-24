@@ -47,23 +47,28 @@ where
             Err(_) => None,
         }
     }
-    // fn check_header(&mut self, header: &[u8]) -> bool {
-    //     return self.read(header.len()) == header;
-    // }
-    pub fn check_header(&mut self, header: &str) -> Option<bool> {
+    pub fn check_header(&mut self, header: &str) -> Result<bool, String> {
         match self.read(header.len()) {
-            Some(vec) => Some(vec == header.as_bytes()),
-            None => None,
+            Some(vec) => Ok(vec == header.as_bytes()),
+            None => Err("Could not read to check header".to_string()),
         }
     }
-    pub fn skip_to_header(&mut self, header: &str) -> Option<bool> {
+    pub fn riff_skip_to_header(&mut self, header: &str) -> Result<bool, String> {
         let mut length;
         loop {
-            if self.check_header(header).unwrap() {
-                return Some(true);
+            match self.check_header(header) {
+                Ok(v) => {
+                    if v {
+                        return Ok(true);
+                    }
+                }
+                Err(msg) => return Err(msg + "\nCould not skip to header: " + header),
             }
             length = self.read_type::<u32, 4>().unwrap();
-            self.read(length as usize).unwrap();
+
+            if self.read(length as usize).is_none() {
+                return Err("Error reading chunk".to_string());
+            }
         }
     }
     pub fn read_type<I, const N: usize>(&mut self) -> Option<I>
